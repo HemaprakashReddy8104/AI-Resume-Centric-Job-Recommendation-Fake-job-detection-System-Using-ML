@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Job Recommender</title>
+
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: "Segoe UI", sans-serif;
+  background: linear-gradient(135deg,#e7d57a,#2575fc);
+  min-height: 100vh;
+  color: #333;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 25px;
+}
+
+/* Header */
+header {
+  text-align: center;
+  color: white;
+  margin-bottom: 25px;
+}
+
+header h1 {
+  font-size: 2.8rem;
+}
+
+header p {
+  opacity: 0.9;
+}
+
+/* Upload Form */
+form {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  max-width: 650px;
+  margin-bottom: 20px;
+}
+
+input[type=file] {
+  flex: 1;
+  padding: 10px;
+}
+
+button {
+  background: #2575fc;
+  color: white;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+button:hover {
+  background: #1a5cd6;
+}
+
+/* Loading */
+.loading {
+  display: none;
+  color: white;
+  font-size: 1.2rem;
+  margin: 15px 0;
+}
+
+/* Skill Match Box */
+#matchBox {
+  display: none;
+  background: white;
+  padding: 18px;
+  width: 90%;
+  max-width: 900px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+
+#matchScore {
+  font-size: 2.3rem;
+  font-weight: bold;
+  color: #2575fc;
+}
+
+/* Filters */
+.filters {
+  display: none;
+  gap: 15px;
+  margin-bottom: 20px;
+  width: 90%;
+  max-width: 900px;
+}
+
+select {
+  flex: 1;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+}
+
+/* Keywords */
+.keywords {
+  width: 90%;
+  max-width: 900px;
+  background: white;
+  padding: 18px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+
+.keywords span {
+  display: inline-block;
+  background: #eaf1ff;
+  color: #2575fc;
+  padding: 6px 14px;
+  margin: 5px;
+  border-radius: 20px;
+}
+
+/* Job Cards */
+.jobs {
+  width: 90%;
+  max-width: 900px;
+}
+
+.job {
+  background: white;
+  padding: 20px;
+  border-radius: 14px;
+  margin-bottom: 15px;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+}
+
+.job h3 {
+  color: #2575fc;
+  margin-bottom: 6px;
+}
+
+.job p {
+  margin: 4px 0;
+}
+
+.real { color: green; font-weight: bold; }
+.fraud { color: red; font-weight: bold; }
+
+/* Manual Apply Button */
+.manual-btn {
+  margin-top: 12px;
+  background: orange;
+  color: white;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.manual-btn:hover {
+  background: darkorange;
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1><marquee behavior="alternate" scrollamount="5" onmouseover="this.stop();" onmouseout="this.start();">🚀 Smart Job Recommender</marquee></h1>
+  <p>Resume Analysis • Fake Job Detection • Filters</p>
+</header>
+
+<!-- Upload Resume -->
+<form id="resumeForm">
+  <input type="file" id="resume" accept="application/pdf" required>
+  <button type="submit">Search Jobs</button>
+</form>
+
+<div class="loading" id="loading"><marquee behavior="scroll" scrollamount="3">
+  ⏳ Extracting skills & fetching jobs...</marquee>
+</div>
+
+<!-- Skill Match -->
+<div id="matchBox">
+  <h2>📊 Skill Match Score</h2>
+  <p id="matchScore">0%</p>
+  <p>This score shows how well your resume matches recommended jobs.</p>
+</div>
+
+<!-- Filters -->
+<div class="filters" id="filters">
+  <select id="locationFilter">
+    <option value="all">🌍 Filter by Location</option>
+  </select>
+
+  <select id="roleFilter">
+    <option value="all">💼 Filter by Role</option>
+    <option value="developer">Developer</option>
+    <option value="software engineer">Software Engineer</option>
+    <option value="data scientist">Data Scientist</option>
+    <option value="machine learning">Machine Learning</option>
+    <option value="backend">Backend Engineer</option>
+    <option value="frontend">Frontend Engineer</option>
+  </select>
+</div>
+
+<!-- Keywords -->
+<div class="keywords">
+  <h3>🔑 Extracted Resume Keywords</h3>
+  <div id="keywords"></div>
+</div>
+
+<!-- Jobs -->
+<div class="jobs" id="jobs"></div>
+
+<script>
+let allJobs = [];
+
+const form = document.getElementById("resumeForm");
+const loading = document.getElementById("loading");
+const keywordsDiv = document.getElementById("keywords");
+const jobsDiv = document.getElementById("jobs");
+
+const filtersBox = document.getElementById("filters");
+const locationFilter = document.getElementById("locationFilter");
+const roleFilter = document.getElementById("roleFilter");
+
+const matchBox = document.getElementById("matchBox");
+const matchScoreText = document.getElementById("matchScore");
+
+/* Upload Resume */
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+
+  loading.style.display = "block";
+  jobsDiv.innerHTML = "";
+  keywordsDiv.innerHTML = "";
+
+  let formData = new FormData();
+  formData.append("resume", document.getElementById("resume").files[0]);
+
+  let res = await fetch("/recommend", {
+    method: "POST",
+    body: formData
+  });
+
+  let data = await res.json();
+  loading.style.display = "none";
+
+  allJobs = data.api_jobs || [];
+
+  /* Show Keywords */
+  data.keywords.forEach(k => {
+    keywordsDiv.innerHTML += `<span>${k}</span>`;
+  });
+
+  /* Skill Match Score */
+  let score = Math.min(100, data.keywords.length * 12);
+  matchScoreText.innerText = score + "%";
+  matchBox.style.display = "block";
+
+  /* Populate Filters */
+  setupFilters(allJobs);
+
+  /* Display Jobs */
+  displayJobs(allJobs);
+});
+
+/* Setup Filters */
+function setupFilters(jobs) {
+  filtersBox.style.display = "flex";
+
+  locationFilter.innerHTML =
+    `<option value="all">🌍 Filter by Location</option>`;
+
+  let locations = [...new Set(jobs.map(j => j.location))];
+  locations.forEach(loc => {
+    locationFilter.innerHTML +=
+      `<option value="${loc}">${loc}</option>`;
+  });
+}
+
+/* Display Jobs */
+function displayJobs(jobs) {
+  jobsDiv.innerHTML = "";
+
+  if (jobs.length === 0) {
+    jobsDiv.innerHTML =
+      `<p style="color:white;">⚠ No jobs found. API may be down.</p>`;
+    return;
+  }
+
+  jobs.forEach(job => {
+    let cls = job.fraud_status === "fake" ? "fraud" : "real";
+    let text = job.fraud_status === "fake"
+      ? "Fake Job ⚠️"
+      : "Real Job ✅";
+
+    jobsDiv.innerHTML += `
+      <div class="job">
+        <h3>${job.title}</h3>
+        <p><b>Company:</b> ${job.company}</p>
+        <p><b>Location:</b> ${job.location}</p>
+        <p class="${cls}">${text}</p>
+
+        <a href="${job.url}" target="_blank">
+          <button class="manual-btn">
+            Manual Apply
+          </button>
+        </a>
+      </div>
+    `;
+  });
+}
+
+/* Filtering Logic */
+locationFilter.addEventListener("change", applyFilters);
+roleFilter.addEventListener("change", applyFilters);
+
+function applyFilters() {
+  let loc = locationFilter.value;
+  let role = roleFilter.value.toLowerCase();
+
+  let filtered = allJobs.filter(job => {
+    let okLoc =
+      (loc === "all") || (job.location === loc);
+
+    let okRole =
+      (role === "all") ||
+      (job.title.toLowerCase().includes(role));
+
+    return okLoc && okRole;
+  });
+
+  displayJobs(filtered);
+}
+</script>
+
+</body>
+</html>
